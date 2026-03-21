@@ -520,12 +520,15 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 
 .chat-msg {
   max-width: 92%;
+  max-height: 300px;
+  overflow-y: auto;
   padding: 10px 14px;
   border-radius: var(--radius-md);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-wrap: break-word;
+  flex-shrink: 0;
 }
 
 .chat-msg.user {
@@ -2442,6 +2445,14 @@ function bindEvents() {
 // INIT
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
+  // One-time fix: clear stuck chat from before credits were added
+  const chatData = loadFromStorage('aiChat');
+  if (chatData && chatData.messages && chatData.messages.length > 0) {
+    const lastMsg = chatData.messages[chatData.messages.length - 1];
+    if (lastMsg.content && lastMsg.content.includes('credit balance is too low')) {
+      saveToStorage('aiChat', { messages: [] });
+    }
+  }
   initState();
   renderAll();
   bindEvents();
