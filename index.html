@@ -2032,8 +2032,14 @@ async function sendAiMessage(userMessage) {
       content: m.content
     }));
 
+    console.log('Sending API request...', { model: state.settings.model, messageCount: recentMessages.length });
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout
+
     const response = await fetch(API_URL, {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': state.settings.apiKey,
@@ -2048,12 +2054,22 @@ async function sendAiMessage(userMessage) {
       })
     });
 
+    clearTimeout(timeout);
+    console.log('API response status:', response.status);
+
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error?.message || `API error: ${response.status}`);
+      const errText = await response.text().catch(() => '');
+      console.error('API error response:', errText);
+      let errMsg = `API error: ${response.status}`;
+      try {
+        const errJson = JSON.parse(errText);
+        errMsg = errJson.error?.message || errMsg;
+      } catch(e) {}
+      throw new Error(errMsg);
     }
 
     const data = await response.json();
+    console.log('API response received:', data.content?.[0]?.text?.substring(0, 100));
     const assistantContent = data.content?.[0]?.text || 'I wasn\'t able to generate a response. Please try again.';
 
     state.aiChat.messages.push({
@@ -2064,9 +2080,13 @@ async function sendAiMessage(userMessage) {
     markDirty('aiChat');
 
   } catch (err) {
+    console.error('AI chat error:', err);
+    let errorMsg = err.message;
+    if (err.name === 'AbortError') errorMsg = 'Request timed out after 2 minutes. Try a shorter message.';
+    if (err.message.includes('Failed to fetch')) errorMsg = 'Network error — could not reach the Anthropic API. Check your internet connection and try again.';
     state.aiChat.messages.push({
       role: 'assistant',
-      content: `**Error:** ${err.message}\n\nPlease check your API key in Settings and try again.`,
+      content: `**Error:** ${errorMsg}\n\nPlease check your API key in Settings and try again.`,
       timestamp: new Date().toISOString()
     });
     markDirty('aiChat');
