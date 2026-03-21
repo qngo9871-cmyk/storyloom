@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head><title>API Test</title></head>
+<body style="font-family:sans-serif;padding:40px;max-width:600px;margin:0 auto">
+<h2>StoryLoom API Test</h2>
+<p>1. Enter your API key:</p>
+<input type="password" id="key" style="width:100%;padding:8px;font-size:16px" placeholder="sk-ant-...">
+<br><br>
+<p>2. Click the button:</p>
+<button onclick="testAPI()" style="padding:12px 24px;font-size:16px;background:#8B5A2B;color:white;border:none;border-radius:8px;cursor:pointer">Test API Connection</button>
+<br><br>
+<div id="result" style="padding:16px;background:#f5f5f5;border-radius:8px;white-space:pre-wrap;display:none"></div>
+
+<script>
+async function testAPI() {
+  var key = document.getElementById('key').value.trim();
+  var result = document.getElementById('result');
+
+  if (!key) { alert('Please enter your API key first'); return; }
+
+  result.style.display = 'block';
+  result.textContent = 'Sending request to Anthropic API...';
+
+  try {
+    var response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 100,
+        messages: [{ role: 'user', content: 'Say hello in one sentence.' }]
+      })
+    });
+
+    var text = await response.text();
+    result.textContent = 'Status: ' + response.status + '\n\nResponse:\n' + text;
+
+    if (response.ok) {
+      result.style.background = '#e8f5e9';
+      result.textContent += '\n\n✅ API IS WORKING! Your key is valid.';
+    } else {
+      result.style.background = '#fce4ec';
+      result.textContent += '\n\n❌ API ERROR - see details above.';
+    }
+  } catch(err) {
+    result.style.background = '#fce4ec';
+    result.textContent = '❌ NETWORK ERROR:\n' + err.message + '\n\nThis usually means the browser is blocking the request.';
+  }
+}
+</script>
+</body>
+</html>

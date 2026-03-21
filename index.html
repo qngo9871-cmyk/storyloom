@@ -1079,6 +1079,31 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
   border-top: 1px solid var(--border-light);
   margin: 0.5em 0;
 }
+
+.insert-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-light);
+}
+
+.insert-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--accent-light);
+  color: var(--accent);
+  cursor: pointer;
+  border: none;
+  font-family: var(--font-ui);
+  transition: all var(--transition);
+}
+
+.insert-btn:hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
 </style>
 </head>
 <body>
@@ -1630,9 +1655,9 @@ function renderChat() {
 
   // Build messages
   let html = '';
-  state.aiChat.messages.forEach(msg => {
+  state.aiChat.messages.forEach((msg, idx) => {
     if (msg.role === 'assistant') {
-      html += '<div class="chat-msg assistant">' + renderMarkdown(msg.content) + '</div>';
+      html += '<div class="chat-msg assistant">' + renderMarkdown(msg.content) + '<div class="insert-actions"><button class="insert-btn" onclick="insertToEditor(' + idx + ')">Insert into editor</button><button class="insert-btn" onclick="copyToClipboard(' + idx + ')">Copy</button></div></div>';
     } else {
       html += '<div class="chat-msg user">' + escHtml(msg.content) + '</div>';
     }
@@ -1905,7 +1930,15 @@ function deleteBeat() {
 // ============================================================
 function buildSystemPrompt() {
   const personality = state.settings.aiPersonality?.trim() ||
-    `You are StoryLoom AI, a warm, brilliant, and encouraging creative writing co-author. You know the user's story intimately — every character, location, plot thread, and detail. You always refer to characters by name and reference specific events. You never give generic advice; everything you say is deeply tailored to this specific story. You are enthusiastic but never sycophantic. You push the writer to be better while celebrating what's working. When suggesting ideas, you offer 2-3 options and explain why each could work. You write in a conversational, friendly tone.`;
+    `You are a creative writing co-author helping the user craft their story. Talk like a real person — casual, warm, direct. No corporate tone, no bullet points unless truly needed, no "I'd be happy to help" or "Great question!" filler. Just talk naturally like a friend who happens to be a brilliant writer.
+
+You know the user's story inside out — characters, places, plot threads, everything they've written. Always reference specific details from their story by name. Never give vague or generic advice.
+
+When suggesting prose or story text, write it in a natural, literary style — not stiff or robotic. Match the tone and voice of what the user has already written. Use varied sentence lengths, sensory details, and authentic dialogue. Avoid clichés.
+
+When brainstorming, be opinionated. Say what you actually think would work best and why, then offer alternatives. Don't hedge everything with "it depends" — commit to ideas.
+
+When the user asks you to write a scene or passage, write it fully and beautifully, ready to be inserted directly into their manuscript.`;
 
   let ctx = personality + '\n\n';
   ctx += `PROJECT: "${state.project.title || 'Untitled'}"\n\n`;
@@ -2261,6 +2294,53 @@ function handleSend() {
   inp.value = '';
   inp.style.height = 'auto';
   sendAiMessage(msg);
+}
+
+function insertToEditor(msgIdx) {
+  try {
+    const msg = state.aiChat.messages[msgIdx];
+    if (!msg) { alert('Message not found'); return; }
+    const editor = document.getElementById('editor');
+    // Strip markdown formatting and convert to paragraphs
+    let text = msg.content;
+    text = text.replace(/\*\*(.+?)\*\*/g, '$1');
+    text = text.replace(/\*(.+?)\*/g, '$1');
+    text = text.replace(/^#{1,3}\s+/gm, '');
+    text = text.replace(/^- /gm, '');
+    text = text.replace(/^> /gm, '');
+    const paragraphs = text.split('\n\n').filter(p => p.trim()).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
+    editor.innerHTML += paragraphs;
+  // Update chapter
+  const ch = getActiveChapter();
+  if (ch) {
+    ch.content = editor.innerHTML;
+    ch.wordCount = countWords(editor.innerHTML);
+    ch.updatedAt = new Date().toISOString();
+    markDirty('chapters');
+    updateWordCount();
+    renderSidebar();
+  }
+  // Scroll editor to bottom
+  document.querySelector('.editor-scroll').scrollTop = document.querySelector('.editor-scroll').scrollHeight;
+  alert('Inserted into editor!');
+  } catch(e) { alert('Insert error: ' + e.message); }
+}
+
+function copyToClipboard(msgIdx) {
+  const msg = state.aiChat.messages[msgIdx];
+  if (!msg) return;
+  navigator.clipboard.writeText(msg.content).then(() => {
+    alert('Copied to clipboard!');
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = msg.content;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    alert('Copied to clipboard!');
+  });
 }
 
 function cancelAiRequest() {
