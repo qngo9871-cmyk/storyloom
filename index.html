@@ -1184,9 +1184,9 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
             <p>Your AI co-author is here to help.<br>Ask anything about your story, brainstorm ideas, or get writing advice.</p>
           </div>
         </div>
-        <div class="chat-typing" id="chatTyping">
+        <div class="chat-typing" id="chatTyping" onclick="cancelAiRequest()" style="cursor:pointer">
           <div class="typing-dots"><span></span><span></span><span></span></div>
-          <span>StoryLoom is thinking...</span>
+          <span>StoryLoom is thinking... (click to cancel)</span>
         </div>
         <div class="chat-quick-actions" id="chatQuickActions">
           <button class="quick-action-btn" data-action="clear-chat" style="background:var(--danger);color:white;">Clear Chat</button>
@@ -1200,7 +1200,7 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
         <div class="chat-input-area">
           <div class="chat-input-wrap">
             <textarea class="chat-input" id="chatInput" placeholder="Ask your AI co-author..." rows="1"></textarea>
-            <button class="chat-send-btn" id="chatSendBtn" title="Send">
+            <button class="chat-send-btn" id="chatSendBtn" title="Send" onclick="handleSend()" style="opacity:1;pointer-events:auto" type="button">
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="9" x2="14" y2="9"/><polyline points="10 5 14 9 10 13"/></svg>
             </button>
           </div>
@@ -1312,6 +1312,15 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
      JAVASCRIPT
      ═══════════════════════════════════════════ -->
 <script>
+// Global error handler — shows errors as alerts
+window.onerror = function(msg, url, line) {
+  alert('JS Error (line ' + line + '): ' + msg);
+  return false;
+};
+window.onunhandledrejection = function(e) {
+  alert('Async Error: ' + (e.reason?.message || e.reason || 'Unknown'));
+};
+
 // ============================================================
 // CONSTANTS
 // ============================================================
@@ -1386,6 +1395,7 @@ let state = {
 let dirtyKeys = new Set();
 let saveTimeout = null;
 let isAiLoading = false;
+let currentAbortController = null;
 let editingCodexId = null;
 let editingBeatActId = null;
 let editingBeatId = null;
@@ -1612,31 +1622,23 @@ function countWords(html) {
 // ============================================================
 function renderChat() {
   const container = document.getElementById('chatMessages');
-  const empty = document.getElementById('chatEmpty');
 
   if (state.aiChat.messages.length === 0) {
-    container.innerHTML = '';
-    container.appendChild(empty);
-    empty.style.display = '';
+    container.innerHTML = '<div class="empty-state"><p>Your AI co-author is here to help.<br>Ask anything about your story, brainstorm ideas, or get writing advice.</p></div>';
     return;
   }
 
-  empty.style.display = 'none';
   // Build messages
-  const frag = document.createDocumentFragment();
+  let html = '';
   state.aiChat.messages.forEach(msg => {
-    const div = document.createElement('div');
-    div.className = `chat-msg ${msg.role}`;
     if (msg.role === 'assistant') {
-      div.innerHTML = renderMarkdown(msg.content);
+      html += '<div class="chat-msg assistant">' + renderMarkdown(msg.content) + '</div>';
     } else {
-      div.textContent = msg.content;
+      html += '<div class="chat-msg user">' + escHtml(msg.content) + '</div>';
     }
-    frag.appendChild(div);
   });
 
-  container.innerHTML = '';
-  container.appendChild(frag);
+  container.innerHTML = html;
   container.scrollTop = container.scrollHeight;
 }
 
@@ -1995,16 +1997,21 @@ function htmlToText(html) {
 // AI: API CALL
 // ============================================================
 async function sendAiMessage(userMessage) {
-  if (isAiLoading || !userMessage.trim()) return;
+  if (!userMessage.trim()) return;
   if (!state.settings.apiKey) {
     alert('Please set your Anthropic API key in Settings first.');
     document.getElementById('settingsModal').classList.add('visible');
     return;
   }
 
+  // Cancel any previous stuck request
+  if (isAiLoading && currentAbortController) {
+    currentAbortController.abort();
+  }
+
   isAiLoading = true;
   const sendBtn = document.getElementById('chatSendBtn');
-  sendBtn.disabled = true;
+  sendBtn.style.opacity = '0.5';
 
   // Save current chapter state for context
   saveCurrentChapter();
@@ -2032,14 +2039,14 @@ async function sendAiMessage(userMessage) {
       content: m.content
     }));
 
-    console.log('Sending API request...', { model: state.settings.model, messageCount: recentMessages.length });
+    console.log('Sending API request...', { model: state.settings.model, messageCount: recentMessages.length, keyLength: state.settings.apiKey?.length });
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout
+    currentAbortController = new AbortController();
+    const timeout = setTimeout(() => currentAbortController.abort(), 120000);
 
     const response = await fetch(API_URL, {
       method: 'POST',
-      signal: controller.signal,
+      signal: currentAbortController.signal,
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': state.settings.apiKey,
@@ -2083,7 +2090,8 @@ async function sendAiMessage(userMessage) {
     console.error('AI chat error:', err);
     let errorMsg = err.message;
     if (err.name === 'AbortError') errorMsg = 'Request timed out after 2 minutes. Try a shorter message.';
-    if (err.message.includes('Failed to fetch')) errorMsg = 'Network error — could not reach the Anthropic API. Check your internet connection and try again.';
+    if (err.message.includes('Failed to fetch') || err.message.includes('Load failed')) errorMsg = 'Network/CORS error — the browser is blocking the API request. Try using Chrome instead of Safari.';
+    alert('AI Error: ' + errorMsg);
     state.aiChat.messages.push({
       role: 'assistant',
       content: `**Error:** ${errorMsg}\n\nPlease check your API key in Settings and try again.`,
@@ -2092,7 +2100,7 @@ async function sendAiMessage(userMessage) {
     markDirty('aiChat');
   } finally {
     isAiLoading = false;
-    sendBtn.disabled = false;
+    sendBtn.style.opacity = '1';
     document.getElementById('chatTyping').classList.remove('visible');
     renderChat();
   }
@@ -2242,6 +2250,24 @@ function saveSettings() {
   state.settings.aiPersonality = document.getElementById('aiPersonality').value.trim();
   markDirty('settings');
   document.getElementById('settingsModal').classList.remove('visible');
+}
+
+function handleSend() {
+  var inp = document.getElementById('chatInput');
+  var msg = inp.value.trim();
+  if (!msg) { alert('Please type a message first'); return; }
+  if (isAiLoading) { alert('AI is still processing. Click "thinking..." to cancel.'); return; }
+  if (!state.settings.apiKey) { alert('Please set your API key in Settings (gear icon)'); return; }
+  inp.value = '';
+  inp.style.height = 'auto';
+  sendAiMessage(msg);
+}
+
+function cancelAiRequest() {
+  if (currentAbortController) currentAbortController.abort();
+  isAiLoading = false;
+  document.getElementById('chatSendBtn').style.opacity = '1';
+  document.getElementById('chatTyping').classList.remove('visible');
 }
 
 // ============================================================
@@ -2476,8 +2502,12 @@ document.addEventListener('DOMContentLoaded', () => {
     saveToStorage('v2_clean', true);
   }
   initState();
+  isAiLoading = false;
   renderAll();
   bindEvents();
+  // Ensure send button is enabled on load
+  document.getElementById('chatSendBtn').style.opacity = '1';
+  document.getElementById('chatTyping').classList.remove('visible');
 });
 </script>
 </body>
