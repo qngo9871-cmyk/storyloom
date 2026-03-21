@@ -1182,6 +1182,7 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
           <span>StoryLoom is thinking...</span>
         </div>
         <div class="chat-quick-actions" id="chatQuickActions">
+          <button class="quick-action-btn" data-action="clear-chat" style="background:var(--danger);color:white;">Clear Chat</button>
           <button class="quick-action-btn" data-action="What happens next in this chapter?">What happens next?</button>
           <button class="quick-action-btn" data-action="Suggest an unexpected plot twist based on what's happened so far.">Plot twist</button>
           <button class="quick-action-btn" data-action="Check this chapter for contradictions with the story bible and previous chapters.">Check contradictions</button>
@@ -2397,6 +2398,12 @@ function bindEvents() {
   // Quick action buttons
   document.querySelectorAll('.quick-action-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.action === 'clear-chat') {
+        state.aiChat.messages = [];
+        markDirty('aiChat');
+        renderChat();
+        return;
+      }
       sendAiMessage(btn.dataset.action);
     });
   });
