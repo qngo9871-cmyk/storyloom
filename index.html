@@ -278,6 +278,26 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 }
 .para-polished-actions button:hover { background: var(--bg-hover); color: var(--text-primary); }
 
+/* Selection toolbar */
+.select-toolbar {
+  position: fixed; display: none; z-index: 500;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: var(--shadow-lg);
+  padding: 4px; gap: 2px;
+  flex-wrap: wrap; max-width: 340px;
+  animation: selectToolbarIn 0.15s ease;
+}
+.select-toolbar.visible { display: flex; }
+@keyframes selectToolbarIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.select-toolbar-btn {
+  padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
+  color: var(--text-secondary); white-space: nowrap;
+  transition: all var(--transition); display: flex; align-items: center; gap: 5px;
+}
+.select-toolbar-btn:hover { background: var(--accent); color: var(--text-on-accent); }
+.select-toolbar-btn.loading { opacity: 0.5; pointer-events: none; }
+.select-toolbar-divider { width: 1px; height: 20px; background: var(--border-light); margin: 0 2px; }
+
 .para-shimmer {
   height: 60px; border-radius: var(--radius-md);
   background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%);
@@ -458,6 +478,11 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
       Story Bible
     </button>
     <div class="toolbar-divider"></div>
+    <button class="toolbar-btn" onclick="openGenerateModal()">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2h7l3 3v7H2z"/><path d="M5 7h4M5 9.5h4M5 4.5h2"/></svg>
+      Generate Manuscript
+    </button>
+    <div class="toolbar-divider"></div>
     <button class="toolbar-btn" onclick="exportStory()">Export</button>
     <button class="toolbar-btn" id="themeToggle" onclick="toggleTheme()">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="3.5"/><path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13"/></svg>
@@ -588,6 +613,65 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
       <div style="flex:1"></div>
       <button class="btn-sm btn-secondary" onclick="closeCodexModal()">Cancel</button>
       <button class="btn-sm btn-primary" onclick="saveCodexEntry()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- SELECTION TOOLBAR -->
+<div class="select-toolbar" id="selectToolbar">
+  <button class="select-toolbar-btn" onclick="refineSelection('expand')">Expand</button>
+  <button class="select-toolbar-btn" onclick="refineSelection('immersive')">More Immersive</button>
+  <button class="select-toolbar-btn" onclick="refineSelection('descriptive')">More Descriptive</button>
+  <div class="select-toolbar-divider"></div>
+  <button class="select-toolbar-btn" onclick="refineSelection('dialogue')">Add Dialogue</button>
+  <button class="select-toolbar-btn" onclick="refineSelection('pacing')">Better Pacing</button>
+</div>
+
+<!-- GENERATE MANUSCRIPT MODAL -->
+<div class="modal-overlay" id="generateModal">
+  <div class="modal" style="max-width:600px">
+    <h2>Generate Manuscript</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;line-height:1.5">
+      Describe your storyline in a few sentences or bullet points. The AI will expand it into a full manuscript.
+    </p>
+    <div class="form-group">
+      <label>Your Storyline</label>
+      <textarea id="genStorylineInput" rows="6" placeholder="e.g. A retired detective gets a letter from a dead friend, leading her back to a coastal town where she uncovers a decades-old conspiracy involving the town's founding families..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Format</label>
+      <select id="genFormatSelect">
+        <option value="prose">Prose Manuscript (novel-style)</option>
+        <option value="screenplay">Screenplay / Script</option>
+        <option value="stageplay">Stage Play</option>
+        <option value="shortfilm">Short Film Script</option>
+      </select>
+      <div class="form-hint">Choose how the output should be formatted.</div>
+    </div>
+    <div class="form-group">
+      <label>Chapters / Scenes</label>
+      <select id="genChapterCount">
+        <option value="auto">Auto (AI decides)</option>
+        <option value="1">1 scene</option>
+        <option value="3">3 scenes</option>
+        <option value="5">5 scenes</option>
+        <option value="8">8 scenes</option>
+        <option value="10">10 scenes</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Tone / Style (optional)</label>
+      <input id="genToneInput" placeholder="e.g. noir, whimsical, gritty, literary, comedic...">
+    </div>
+    <div id="genProgress" style="display:none;padding:12px;background:var(--bg-tertiary);border-radius:var(--radius-md);margin-bottom:16px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="para-shimmer" style="width:20px;height:20px;border-radius:50%;margin:0;flex-shrink:0"></div>
+        <span id="genProgressText" style="font-size:13px;color:var(--text-secondary)">Generating manuscript...</span>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-sm btn-secondary" onclick="closeGenerateModal()">Cancel</button>
+      <button class="btn-sm btn-primary" id="genSubmitBtn" onclick="generateManuscript()">Generate</button>
     </div>
   </div>
 </div>
@@ -1296,6 +1380,405 @@ function importProject(file) {
     } catch(err) { alert('Import failed: ' + err.message); }
   };
   reader.readAsText(file);
+}
+
+// ============================================================
+// SELECTION TOOLBAR
+// ============================================================
+let selectedRange = null;
+let selectedParaId = null;
+
+document.addEventListener('mouseup', handleTextSelection);
+document.addEventListener('keyup', handleTextSelection);
+
+function handleTextSelection(e) {
+  const toolbar = document.getElementById('selectToolbar');
+  const sel = window.getSelection();
+
+  if (!sel || sel.isCollapsed || !sel.toString().trim()) {
+    // Delay hiding so toolbar button clicks register
+    setTimeout(() => {
+      const tb = document.getElementById('selectToolbar');
+      if (!tb.matches(':hover')) { tb.classList.remove('visible'); selectedRange = null; selectedParaId = null; }
+    }, 150);
+    return;
+  }
+
+  // Check if selection is inside a polished text element
+  const anchor = sel.anchorNode?.parentElement?.closest?.('.para-polished-text')
+    || sel.anchorNode?.closest?.('.para-polished-text');
+  if (!anchor) { toolbar.classList.remove('visible'); return; }
+
+  // Find paragraph ID
+  const polishedEl = anchor.closest('.para-polished');
+  if (!polishedEl) return;
+  selectedParaId = polishedEl.dataset.id;
+
+  // Save the range
+  selectedRange = sel.getRangeAt(0).cloneRange();
+
+  // Position toolbar above the selection
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  const tbWidth = 340;
+  let left = rect.left + (rect.width / 2) - (tbWidth / 2);
+  left = Math.max(8, Math.min(left, window.innerWidth - tbWidth - 8));
+  let top = rect.top - 50;
+  if (top < 8) top = rect.bottom + 8;
+
+  toolbar.style.left = left + 'px';
+  toolbar.style.top = top + 'px';
+  toolbar.classList.add('visible');
+}
+
+// Hide toolbar on click outside
+document.addEventListener('mousedown', (e) => {
+  const toolbar = document.getElementById('selectToolbar');
+  if (!toolbar.contains(e.target)) {
+    // Don't hide immediately — let mouseup handler decide
+  }
+});
+
+const REFINE_PROMPTS = {
+  expand: 'Expand this passage with more detail, depth, and substance. Make it longer and richer while keeping the same events and meaning.',
+  immersive: 'Rewrite this passage to be more immersive. Add sensory details — what characters see, hear, smell, feel, taste. Pull the reader into the moment.',
+  descriptive: 'Rewrite this passage with more vivid, descriptive language. Add richer imagery, metaphors, and detailed observations about the setting and characters.',
+  dialogue: 'Rewrite this passage adding natural, character-driven dialogue. Turn narrated actions into spoken exchanges where it makes sense. Give characters distinct voices.',
+  pacing: 'Rewrite this passage with better pacing. Vary sentence length — short punchy sentences for tension, longer flowing ones for calm moments. Add beats and pauses in dialogue. Control the rhythm.'
+};
+
+async function refineSelection(mode) {
+  if (!selectedRange || !selectedParaId) return;
+  if (!state.settings.apiKey) { alert('Set your API key in Settings first.'); openSettings(); return; }
+
+  const selectedText = selectedRange.toString().trim();
+  if (!selectedText) return;
+
+  // Get full paragraph context
+  const ch = getActiveChapter();
+  const para = ch?.paragraphs?.find(p => p.id === selectedParaId);
+  if (!para) return;
+
+  // Show loading state on toolbar buttons
+  const toolbar = document.getElementById('selectToolbar');
+  toolbar.querySelectorAll('.select-toolbar-btn').forEach(b => b.classList.add('loading'));
+
+  const style = state.settings.style?.trim() || 'Literary fiction with vivid sensory details and natural dialogue.';
+
+  const system = `You are a brilliant fiction editor. The user has selected a passage from their manuscript and wants you to refine it.
+
+STYLE: ${style}
+
+TASK: ${REFINE_PROMPTS[mode]}
+
+RULES:
+- Return ONLY the rewritten passage — no commentary, no "Here's the revised version:"
+- Keep the same characters, events, and plot points
+- The rewritten passage should seamlessly fit where the original was
+- Write naturally like a skilled human author
+- Match the tone and voice of the surrounding text`;
+
+  const userMsg = `FULL PARAGRAPH FOR CONTEXT:
+${para.polishedText}
+
+SELECTED PASSAGE TO REFINE:
+${selectedText}`;
+
+  try {
+    const controller = new AbortController();
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': state.settings.apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: state.settings.model || 'claude-sonnet-4-20250514',
+        max_tokens: 4096,
+        system: system,
+        messages: [{ role: 'user', content: userMsg }]
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      let errMsg = 'API error: ' + response.status;
+      try { errMsg = JSON.parse(errText).error?.message || errMsg; } catch(e) {}
+      throw new Error(errMsg);
+    }
+
+    const data = await response.json();
+    const refined = data.content?.[0]?.text || '';
+    if (!refined.trim()) throw new Error('Empty response from AI.');
+
+    // Replace the selected text within the paragraph's polished text
+    para.polishedText = para.polishedText.replace(selectedText, refined.trim());
+    para.status = 'edited';
+    markDirty('chapters');
+    renderPanels();
+    renderSidebar();
+
+  } catch(err) {
+    if (err.name !== 'AbortError') alert('Refinement failed: ' + err.message);
+  }
+
+  toolbar.classList.remove('visible');
+  toolbar.querySelectorAll('.select-toolbar-btn').forEach(b => b.classList.remove('loading'));
+  selectedRange = null;
+  selectedParaId = null;
+}
+
+// ============================================================
+// GENERATE MANUSCRIPT
+// ============================================================
+function openGenerateModal() {
+  if (!state.settings.apiKey) { alert('Set your API key in Settings first.'); openSettings(); return; }
+  document.getElementById('generateModal').classList.add('visible');
+  document.getElementById('genStorylineInput').focus();
+}
+
+function closeGenerateModal() {
+  document.getElementById('generateModal').classList.remove('visible');
+  document.getElementById('genProgress').style.display = 'none';
+  document.getElementById('genSubmitBtn').disabled = false;
+  document.getElementById('genSubmitBtn').textContent = 'Generate';
+}
+
+async function generateManuscript() {
+  const storyline = document.getElementById('genStorylineInput').value.trim();
+  if (!storyline) { alert('Describe your storyline first.'); return; }
+
+  const format = document.getElementById('genFormatSelect').value;
+  const chapterCount = document.getElementById('genChapterCount').value;
+  const tone = document.getElementById('genToneInput').value.trim();
+  const userStyle = state.settings.style?.trim();
+
+  // Show progress
+  document.getElementById('genProgress').style.display = 'block';
+  document.getElementById('genSubmitBtn').disabled = true;
+  document.getElementById('genSubmitBtn').textContent = 'Generating...';
+  document.getElementById('genProgressText').textContent = 'Building your manuscript...';
+
+  const formatInstructions = {
+    prose: `Write in standard prose manuscript format:
+- Rich narrative paragraphs with dialogue, description, and inner thoughts
+- Use proper quotation marks for dialogue
+- Include scene breaks with "* * *" between major scene shifts
+- Write full, detailed scenes — not summaries`,
+
+    screenplay: `Write in proper screenplay format:
+- SCENE HEADINGS in caps: INT./EXT. LOCATION - TIME
+- Action lines in present tense
+- CHARACTER NAMES in caps before dialogue
+- Dialogue centered under character names
+- (Parentheticals) for delivery notes
+- FADE IN: at the start, FADE OUT. at the end
+- Include camera directions sparingly`,
+
+    stageplay: `Write in standard stage play format:
+- ACT and SCENE headings
+- Stage directions in italics (wrapped in parentheses)
+- CHARACTER NAMES in caps before dialogue
+- Setting descriptions at the start of each scene
+- Include entrance/exit directions: (CHARACTER enters from stage left)
+- Note lighting or sound cues in brackets: [Lights dim]`,
+
+    shortfilm: `Write as a short film script:
+- SCENE HEADINGS: INT./EXT. LOCATION - TIME
+- Lean, visual action lines in present tense
+- CHARACTER NAMES in caps before dialogue
+- Keep it tight and cinematic — show don't tell
+- Focus on visual storytelling
+- Include brief parentheticals for delivery`
+  };
+
+  const chapterInstruction = chapterCount === 'auto'
+    ? 'Decide the appropriate number of scenes/chapters based on the storyline complexity.'
+    : `Structure the manuscript into exactly ${chapterCount} scenes/chapters.`;
+
+  let system = `You are a master storyteller and screenwriter. The user will give you a short storyline description. Your job is to expand it into a COMPLETE, FULL-LENGTH manuscript.
+
+FORMAT: ${format.toUpperCase()}
+${formatInstructions[format]}
+
+STRUCTURE:
+- ${chapterInstruction}
+- Separate each chapter/scene with the marker: ===SCENE_BREAK===
+- Start each chapter/scene with a title line: ===SCENE_TITLE: [title here]===
+
+${tone ? `TONE/STYLE: ${tone}` : ''}
+${userStyle ? `ADDITIONAL STYLE GUIDANCE: ${userStyle}` : ''}
+
+IMPORTANT RULES:
+- Expand the storyline into FULL, DETAILED scenes — not a summary
+- Create vivid characters with distinct voices
+- Include rich dialogue, tension, atmosphere, and emotional depth
+- Each scene should be substantial — at least several paragraphs of content
+- Stay faithful to the storyline but add natural details, subplots, and texture
+- Return ONLY the manuscript text with the scene break markers — no meta-commentary`;
+
+  // Include codex if available
+  if (state.codex.characters.length || state.codex.locations.length || state.codex.lore.length) {
+    system += '\n\n=== STORY BIBLE (use these details) ===\n';
+    state.codex.characters.forEach(c => { system += `Character: ${c.name} — ${c.description || ''} ${c.personality || ''}\n`; });
+    state.codex.locations.forEach(l => { system += `Location: ${l.name} — ${l.description || ''}\n`; });
+    state.codex.lore.forEach(l => { system += `Lore: ${l.title || l.name} — ${l.description || ''}\n`; });
+    state.codex.objects.forEach(o => { system += `Object: ${o.name} — ${o.description || ''}\n`; });
+  }
+
+  try {
+    const controller = new AbortController();
+    transformAbort = controller;
+
+    document.getElementById('genProgressText').textContent = 'AI is writing your manuscript... this may take a moment.';
+
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': state.settings.apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: state.settings.model || 'claude-sonnet-4-20250514',
+        max_tokens: 8192,
+        system: system,
+        messages: [{ role: 'user', content: storyline }]
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      let errMsg = 'API error: ' + response.status;
+      try { errMsg = JSON.parse(errText).error?.message || errMsg; } catch(e) {}
+      throw new Error(errMsg);
+    }
+
+    const data = await response.json();
+    const fullText = data.content?.[0]?.text || '';
+    if (!fullText.trim()) throw new Error('AI returned empty response.');
+
+    document.getElementById('genProgressText').textContent = 'Organizing into chapters...';
+
+    // Parse scenes from the response
+    const scenes = parseManuscriptScenes(fullText);
+
+    // Clear existing chapters and populate with generated content
+    if (!confirm(`Generated ${scenes.length} scene(s). This will replace your current chapters. Continue?`)) {
+      closeGenerateModal();
+      return;
+    }
+
+    const now = new Date().toISOString();
+    state.chapters = scenes.map((scene, i) => ({
+      id: uid(),
+      title: scene.title || `Scene ${i + 1}`,
+      sortOrder: i,
+      createdAt: now,
+      updatedAt: now,
+      paragraphs: scene.paragraphs.map((text, j) => ({
+        id: uid(),
+        rawText: storyline,
+        polishedText: text,
+        status: 'transformed',
+        sortOrder: j
+      }))
+    }));
+
+    // Set first raw paragraph to the original storyline, rest blank
+    state.chapters.forEach((ch, i) => {
+      ch.paragraphs.forEach((p, j) => {
+        p.rawText = (i === 0 && j === 0) ? storyline : '';
+      });
+    });
+
+    state.activeChapterId = state.chapters[0].id;
+    state.project.title = scenes[0]?.title || state.project.title;
+    markDirty('chapters', 'activeChapterId', 'project');
+    saveNow();
+    renderAll();
+    closeGenerateModal();
+
+  } catch(err) {
+    if (err.name !== 'AbortError') {
+      alert('Generation failed: ' + err.message);
+    }
+    document.getElementById('genProgress').style.display = 'none';
+    document.getElementById('genSubmitBtn').disabled = false;
+    document.getElementById('genSubmitBtn').textContent = 'Generate';
+  }
+}
+
+function parseManuscriptScenes(text) {
+  // Split by scene break markers
+  const parts = text.split(/===SCENE_BREAK===/);
+  const scenes = [];
+
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+
+    let title = '';
+    let body = trimmed;
+
+    // Extract scene title if present
+    const titleMatch = body.match(/===SCENE_TITLE:\s*(.+?)===\s*/);
+    if (titleMatch) {
+      title = titleMatch[1].trim();
+      body = body.replace(titleMatch[0], '').trim();
+    }
+
+    // If no explicit title, try to extract from first line patterns
+    if (!title) {
+      const firstLineMatch = body.match(/^(?:(?:ACT|SCENE|Chapter|INT\.|EXT\.)[^\n]*)/i);
+      if (firstLineMatch) {
+        title = firstLineMatch[0].trim().replace(/^#+\s*/, '');
+      }
+    }
+
+    // Split body into paragraphs
+    const paragraphs = body.split(/\n\n+/).map(p => p.trim()).filter(p => p);
+    if (paragraphs.length > 0) {
+      scenes.push({ title: title || `Scene ${scenes.length + 1}`, paragraphs });
+    }
+  }
+
+  // Fallback: if no scene breaks were found, treat double-newlines as paragraph breaks
+  // and look for natural chapter/scene divisions
+  if (scenes.length === 0) {
+    const paragraphs = text.split(/\n\n+/).map(p => p.trim()).filter(p => p);
+    if (paragraphs.length === 0) return [{ title: 'Scene 1', paragraphs: [text] }];
+
+    // Try to split by heading patterns
+    let currentScene = { title: '', paragraphs: [] };
+    const allScenes = [];
+
+    for (const para of paragraphs) {
+      const headingMatch = para.match(/^(?:(?:ACT|SCENE|Chapter)\s+[\dIVXLCDM]+[:.]*\s*.*|(?:INT\.|EXT\.)\s+.+|#{1,3}\s+.+)$/im);
+      if (headingMatch && currentScene.paragraphs.length > 0) {
+        allScenes.push(currentScene);
+        currentScene = { title: para.replace(/^#+\s*/, ''), paragraphs: [] };
+      } else if (!currentScene.title && headingMatch) {
+        currentScene.title = para.replace(/^#+\s*/, '');
+      } else {
+        currentScene.paragraphs.push(para);
+      }
+    }
+    if (currentScene.paragraphs.length > 0) allScenes.push(currentScene);
+
+    // If still just one big block, split into reasonable chunks
+    if (allScenes.length === 0) {
+      return [{ title: 'Scene 1', paragraphs }];
+    }
+    allScenes.forEach((s, i) => { if (!s.title) s.title = `Scene ${i + 1}`; });
+    return allScenes;
+  }
+
+  return scenes;
 }
 
 // ============================================================
