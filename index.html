@@ -453,6 +453,92 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 }
 .codex-add-btn:hover { border-color: var(--accent); color: var(--accent); }
 .hidden { display: none !important; }
+
+/* Autosave indicator */
+.autosave-indicator {
+  font-size: 11px; color: var(--text-tertiary);
+  display: flex; align-items: center; gap: 4px;
+  opacity: 0; transition: opacity 0.3s ease;
+}
+.autosave-indicator.visible { opacity: 1; }
+.autosave-indicator .save-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--success);
+}
+
+/* Undo/Redo buttons */
+.undo-redo-btns { display: flex; gap: 2px; }
+.undo-redo-btns button {
+  width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm); color: var(--text-tertiary); font-size: 16px;
+}
+.undo-redo-btns button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.undo-redo-btns button:disabled { opacity: 0.3; cursor: default; }
+
+/* Drag-and-drop chapters */
+.chapter-item { transition: background var(--transition), transform 0.15s ease; }
+.chapter-item[draggable="true"] { cursor: grab; }
+.chapter-item.dragging { opacity: 0.4; transform: scale(0.96); }
+.chapter-item.drag-over { border-top: 2px solid var(--accent); margin-top: -2px; }
+.chapter-item .ch-drag {
+  font-size: 10px; color: var(--text-tertiary); cursor: grab;
+  opacity: 0; padding: 0 2px; user-select: none;
+}
+.chapter-item:hover .ch-drag { opacity: 0.5; }
+.chapter-item .ch-drag:hover { opacity: 1; }
+
+/* Keyboard shortcuts modal */
+.shortcuts-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 8px; margin-top: 12px;
+}
+.shortcut-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; background: var(--bg-secondary);
+  border-radius: var(--radius-sm); font-size: 13px;
+}
+.shortcut-item .shortcut-label { color: var(--text-secondary); }
+.shortcut-item kbd {
+  background: var(--bg-tertiary); border: 1px solid var(--border);
+  border-radius: 4px; padding: 2px 7px; font-size: 11px;
+  font-family: var(--font-ui); color: var(--text-primary);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* Responsive layout */
+@media (max-width: 1024px) {
+  #app { grid-template-columns: 0px 1fr 1fr; }
+  #app .sidebar { display: none; }
+  #app.sidebar-visible { grid-template-columns: var(--sidebar-width) 1fr 1fr; }
+  #app.sidebar-visible .sidebar { display: flex; }
+  .codex-drawer { left: 0; }
+}
+@media (max-width: 768px) {
+  #app {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto 1fr 1fr;
+  }
+  #app .sidebar { display: none; }
+  #app.sidebar-visible {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto auto 1fr 1fr;
+  }
+  #app.sidebar-visible .sidebar {
+    display: flex; grid-column: 1; max-height: 30vh;
+    border-right: none; border-bottom: 1px solid var(--border);
+  }
+  .raw-panel { border-right: none !important; border-bottom: 1px solid var(--border-light); }
+  .toolbar { flex-wrap: wrap; gap: 4px; padding: 6px 10px; }
+  .toolbar-btn { padding: 5px 8px; font-size: 11px; }
+  .toolbar-btn .btn-label-long { display: none; }
+  .toolbar-btn .btn-label-short { display: inline; }
+  .codex-drawer { left: 0 !important; }
+  .select-toolbar { max-width: 280px; }
+  .shortcuts-grid { grid-template-columns: 1fr; }
+}
+@media (min-width: 769px) {
+  .toolbar-btn .btn-label-short { display: none; }
+}
 </style>
 </head>
 <body>
@@ -472,6 +558,7 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
       <span id="progressText">Transforming...</span>
     </div>
     <button class="toolbar-btn" id="cancelTransformBtn" style="display:none;color:var(--danger)" onclick="cancelTransform()">Cancel</button>
+    <div class="autosave-indicator" id="autosaveIndicator"><span class="save-dot"></span>Saved</div>
     <div class="toolbar-spacer"></div>
     <button class="toolbar-btn" id="codexToggle" onclick="toggleCodex()">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2h10v10H2z"/><path d="M5 2v10"/></svg>
@@ -486,6 +573,9 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
     <button class="toolbar-btn" onclick="exportStory()">Export</button>
     <button class="toolbar-btn" id="themeToggle" onclick="toggleTheme()">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="3.5"/><path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13"/></svg>
+    </button>
+    <button class="toolbar-btn" onclick="openShortcutsModal()" title="Keyboard Shortcuts (?)">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="4" width="12" height="8" rx="1.5"/><path d="M4 4V2.5A1.5 1.5 0 0 1 5.5 1h3A1.5 1.5 0 0 1 10 2.5V4"/><line x1="4" y1="7.5" x2="4.01" y2="7.5"/><line x1="7" y1="7.5" x2="7.01" y2="7.5"/><line x1="10" y1="7.5" x2="10.01" y2="7.5"/><line x1="4" y1="10" x2="10" y2="10"/></svg>
     </button>
     <button class="toolbar-btn" onclick="openSettings()">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="2"/><path d="M7 1v1M7 12v1M1 7h1M12 7h1M2.5 2.5l.7.7M10.8 10.8l.7.7M11.5 2.5l-.7.7M3.2 10.8l-.7.7"/></svg>
@@ -524,7 +614,13 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
   <div class="panel polished-panel">
     <div class="panel-header">
       <h2>AI-Polished Draft</h2>
-      <span id="polishedWordCount" style="font-size:11px;color:var(--text-tertiary)">0 words</span>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="undo-redo-btns">
+          <button id="undoBtn" onclick="undo()" disabled title="Undo (Ctrl+Z)">&#x21A9;</button>
+          <button id="redoBtn" onclick="redo()" disabled title="Redo (Ctrl+Shift+Z)">&#x21AA;</button>
+        </div>
+        <span id="polishedWordCount" style="font-size:11px;color:var(--text-tertiary)">0 words</span>
+      </div>
     </div>
     <div class="panel-scroll" id="polishedScroll">
       <div id="polishedParagraphs">
@@ -582,8 +678,10 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
     <div class="form-group">
       <label>Model</label>
       <select id="modelSelect">
+        <option value="claude-sonnet-4-6-20260320">Claude Sonnet 4.6 (Recommended)</option>
         <option value="claude-sonnet-4-20250514">Claude Sonnet 4</option>
-        <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (Faster)</option>
+        <option value="claude-opus-4-6-20260320">Claude Opus 4.6 (Most capable)</option>
+        <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (Fastest)</option>
       </select>
     </div>
     <div class="form-group">
@@ -676,6 +774,28 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
   </div>
 </div>
 
+<!-- KEYBOARD SHORTCUTS MODAL -->
+<div class="modal-overlay" id="shortcutsModal">
+  <div class="modal" style="max-width:560px">
+    <h2>Keyboard Shortcuts</h2>
+    <div class="shortcuts-grid">
+      <div class="shortcut-item"><span class="shortcut-label">Transform All</span><kbd>Ctrl+T</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Save Now</span><kbd>Ctrl+S</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Undo</span><kbd>Ctrl+Z</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Redo</span><kbd>Ctrl+Shift+Z</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">New Paragraph</span><kbd>Shift+Enter</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Export Story</span><kbd>Ctrl+E</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Toggle Sidebar</span><kbd>Ctrl+B</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Toggle Story Bible</span><kbd>Ctrl+K</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Settings</span><kbd>Ctrl+,</kbd></div>
+      <div class="shortcut-item"><span class="shortcut-label">Close Modal / Escape</span><kbd>Esc</kbd></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-sm btn-secondary" onclick="closeShortcutsModal()">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ============================================================
 // ERROR HANDLING
@@ -722,7 +842,7 @@ let state = {
   activeChapterId: null,
   codex: { characters: [], locations: [], lore: [], objects: [] },
   ui: { theme: 'light', sidebarCollapsed: false, codexOpen: false, codexCategory: 'characters' },
-  settings: { apiKey: '', model: 'claude-sonnet-4-20250514', style: '' }
+  settings: { apiKey: '', model: 'claude-sonnet-4-6-20260320', style: '' }
 };
 
 let saveTimeout = null;
@@ -731,16 +851,95 @@ let transformAbort = null;
 let isTransforming = false;
 let editingCodexId = null;
 
+// Undo/redo stacks — stores snapshots of chapter paragraphs
+let undoStack = [];
+let redoStack = [];
+const MAX_UNDO = 50;
+
+// Per-chapter chat history
+let chatHistoryByChapter = {};
+
+// Drag-and-drop state
+let dragSrcChapterId = null;
+
 function uid() { return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12); }
 function escHtml(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+
+// ============================================================
+// UNDO / REDO
+// ============================================================
+function pushUndoSnapshot() {
+  const ch = getActiveChapter();
+  if (!ch) return;
+  const snapshot = {
+    chapterId: ch.id,
+    paragraphs: JSON.parse(JSON.stringify(ch.paragraphs))
+  };
+  undoStack.push(snapshot);
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack = [];
+  updateUndoRedoButtons();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  const ch = getActiveChapter();
+  if (!ch) return;
+  // Save current state to redo
+  redoStack.push({ chapterId: ch.id, paragraphs: JSON.parse(JSON.stringify(ch.paragraphs)) });
+  // Restore from undo
+  const snapshot = undoStack.pop();
+  const target = state.chapters.find(c => c.id === snapshot.chapterId);
+  if (target) {
+    target.paragraphs = snapshot.paragraphs;
+    if (snapshot.chapterId !== ch.id) {
+      state.activeChapterId = snapshot.chapterId;
+      markDirty('activeChapterId');
+      renderSidebar();
+    }
+    markDirty('chapters');
+    renderPanels();
+  }
+  updateUndoRedoButtons();
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+  const ch = getActiveChapter();
+  if (!ch) return;
+  // Save current state to undo
+  undoStack.push({ chapterId: ch.id, paragraphs: JSON.parse(JSON.stringify(ch.paragraphs)) });
+  // Restore from redo
+  const snapshot = redoStack.pop();
+  const target = state.chapters.find(c => c.id === snapshot.chapterId);
+  if (target) {
+    target.paragraphs = snapshot.paragraphs;
+    if (snapshot.chapterId !== ch.id) {
+      state.activeChapterId = snapshot.chapterId;
+      markDirty('activeChapterId');
+      renderSidebar();
+    }
+    markDirty('chapters');
+    renderPanels();
+  }
+  updateUndoRedoButtons();
+}
+
+function updateUndoRedoButtons() {
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+  if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+  if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+}
 
 // ============================================================
 // STORAGE
 // ============================================================
 function save(key, data) { try { localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(data)); } catch(e) {} }
 function load(key) { try { const r = localStorage.getItem(STORAGE_PREFIX + key); return r ? JSON.parse(r) : null; } catch(e) { return null; } }
-function markDirty(...keys) { keys.forEach(k => dirtyKeys.add(k)); clearTimeout(saveTimeout); saveTimeout = setTimeout(flushSave, 1500); }
+function markDirty(...keys) { keys.forEach(k => dirtyKeys.add(k)); clearTimeout(saveTimeout); saveTimeout = setTimeout(flushSave, 10000); }
 function flushSave() {
+  if (dirtyKeys.size === 0) return;
   if (dirtyKeys.has('project')) save('project', state.project);
   if (dirtyKeys.has('chapters')) save('chapters', state.chapters);
   if (dirtyKeys.has('activeChapterId')) save('activeChapterId', state.activeChapterId);
@@ -748,6 +947,15 @@ function flushSave() {
   if (dirtyKeys.has('ui')) save('ui', state.ui);
   if (dirtyKeys.has('settings')) save('settings', state.settings);
   dirtyKeys.clear();
+  showSaveIndicator();
+}
+
+function showSaveIndicator() {
+  const el = document.getElementById('autosaveIndicator');
+  if (!el) return;
+  el.classList.add('visible');
+  clearTimeout(el._hideTimeout);
+  el._hideTimeout = setTimeout(() => el.classList.remove('visible'), 2000);
 }
 function saveNow() { for (const k of ['project','chapters','activeChapterId','codex','ui','settings']) save(k, state[k]); dirtyKeys.clear(); }
 
@@ -787,7 +995,15 @@ function renderSidebar() {
   let html = '';
   state.chapters.forEach((ch, i) => {
     const active = ch.id === state.activeChapterId ? ' active' : '';
-    html += `<div class="chapter-item${active}" onclick="switchChapter('${ch.id}')">
+    html += `<div class="chapter-item${active}" draggable="true" data-chapter-id="${ch.id}"
+      onclick="switchChapter('${ch.id}')"
+      ondragstart="onChapterDragStart(event, '${ch.id}')"
+      ondragover="onChapterDragOver(event)"
+      ondragenter="event.target.closest('.chapter-item')?.classList.add('drag-over')"
+      ondragleave="event.target.closest('.chapter-item')?.classList.remove('drag-over')"
+      ondrop="onChapterDrop(event, '${ch.id}')"
+      ondragend="onChapterDragEnd()">
+      <span class="ch-drag" title="Drag to reorder">⠿</span>
       <span class="ch-num">${i + 1}</span>
       <span class="ch-title">${escHtml(ch.title || 'Untitled')}</span>
       <button class="ch-del" onclick="event.stopPropagation();deleteChapter('${ch.id}')" title="Delete">&times;</button>
@@ -824,8 +1040,8 @@ function renderPanels() {
         oninput="updateRawText('${p.id}', this.value)"
         onkeydown="handleParaKey(event, '${p.id}')">${escHtml(p.rawText)}</textarea>
       <div class="para-actions">
-        <button class="para-transform-btn ${p.status === 'transforming' ? 'loading' : ''}"
-          onclick="transformParagraph('${p.id}')">
+        <button class="para-transform-btn ${p.status === 'transforming' ? 'loading' : ''} ${isTransforming && p.status !== 'transforming' ? 'loading' : ''}"
+          onclick="transformParagraph('${p.id}')" ${isTransforming ? 'disabled' : ''}>
           ${p.status === 'transforming' ? 'Transforming...' : '→ Transform'}
         </button>
         ${paras.length > 1 ? `<button class="para-delete-btn" onclick="deleteParagraph('${p.id}')">Remove</button>` : ''}
@@ -872,10 +1088,17 @@ function updateRawText(paraId, text) {
   if (p) { p.rawText = text; p.status = 'draft'; markDirty('chapters'); }
 }
 
+let polishedUndoTimeout = null;
 function updatePolishedText(paraId, text) {
   const ch = getActiveChapter();
   const p = ch?.paragraphs?.find(p => p.id === paraId);
-  if (p) { p.polishedText = text; p.status = 'edited'; markDirty('chapters'); }
+  if (p) {
+    // Debounce undo snapshots for continuous typing
+    if (!polishedUndoTimeout) { pushUndoSnapshot(); }
+    clearTimeout(polishedUndoTimeout);
+    polishedUndoTimeout = setTimeout(() => { polishedUndoTimeout = null; }, 1000);
+    p.polishedText = text; p.status = 'edited'; markDirty('chapters');
+  }
 }
 
 function addParagraph(afterId) {
@@ -911,10 +1134,17 @@ function handleParaKey(e, paraId) {
 // CHAPTERS
 // ============================================================
 function switchChapter(id) {
+  // Save current chat history for the current chapter
+  if (state.activeChapterId) {
+    chatHistoryByChapter[state.activeChapterId] = aiChatHistory.slice();
+  }
   state.activeChapterId = id;
+  // Restore chat history for the new chapter
+  aiChatHistory = chatHistoryByChapter[id] || [];
   markDirty('activeChapterId');
   renderSidebar();
   renderPanels();
+  renderAiChat();
 }
 
 function addChapter() {
@@ -970,13 +1200,16 @@ CONSTRAINTS:
 - Write naturally, like a skilled human novelist — never robotic or formulaic
 `;
 
-  // Add codex context
-  if (state.codex.characters.length || state.codex.locations.length || state.codex.lore.length) {
-    system += '\n=== STORY BIBLE (stay consistent with these) ===\n';
-    state.codex.characters.forEach(c => { system += `Character: ${c.name} — ${c.description || ''} ${c.personality || ''}\n`; });
-    state.codex.locations.forEach(l => { system += `Location: ${l.name} — ${l.description || ''}\n`; });
-    state.codex.lore.forEach(l => { system += `Lore: ${l.title || l.name} — ${l.description || ''}\n`; });
-    state.codex.objects.forEach(o => { system += `Object: ${o.name} — ${o.description || ''}\n`; });
+  // Add codex context (with size limit to avoid exceeding API token limits)
+  if (state.codex.characters.length || state.codex.locations.length || state.codex.lore.length || state.codex.objects.length) {
+    let codexText = '\n=== STORY BIBLE (stay consistent with these) ===\n';
+    state.codex.characters.forEach(c => { codexText += `Character: ${c.name} — ${(c.description || '').slice(0, 300)} ${(c.personality || '').slice(0, 200)}\n`; });
+    state.codex.locations.forEach(l => { codexText += `Location: ${l.name} — ${(l.description || '').slice(0, 300)}\n`; });
+    state.codex.lore.forEach(l => { codexText += `Lore: ${l.title || l.name} — ${(l.description || '').slice(0, 300)}\n`; });
+    state.codex.objects.forEach(o => { codexText += `Object: ${o.name} — ${(o.description || '').slice(0, 300)}\n`; });
+    // Cap codex at ~4000 chars to stay within token limits
+    if (codexText.length > 4000) codexText = codexText.slice(0, 4000) + '\n[Story Bible truncated — consider reducing entry lengths]\n';
+    system += codexText;
   }
 
   // Add surrounding context
@@ -996,11 +1229,15 @@ CONSTRAINTS:
   return { system: system + context, userMessage: paragraph.rawText };
 }
 
-async function transformParagraph(paraId) {
+async function transformParagraph(paraId, _fromTransformAll) {
+  if (isTransforming && !_fromTransformAll) { return; } // Prevent manual clicks during Transform All
   const ch = getActiveChapter();
   const para = ch?.paragraphs?.find(p => p.id === paraId);
   if (!para || !para.rawText.trim()) { alert('Write something first, then transform it.'); return; }
   if (!state.settings.apiKey) { alert('Set your API key in Settings first.'); openSettings(); return; }
+
+  // Push undo snapshot before transforming
+  pushUndoSnapshot();
 
   para.status = 'transforming';
   markDirty('chapters');
@@ -1021,7 +1258,7 @@ async function transformParagraph(paraId) {
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: state.settings.model || 'claude-sonnet-4-20250514',
+        model: state.settings.model || 'claude-sonnet-4-6-20260320',
         max_tokens: 4096,
         system: system,
         messages: [{ role: 'user', content: userMessage }]
@@ -1063,7 +1300,7 @@ async function transformAll() {
   for (let i = 0; i < drafts.length; i++) {
     if (!isTransforming) break;
     document.getElementById('progressText').textContent = `Transforming ${i + 1} of ${drafts.length}...`;
-    await transformParagraph(drafts[i].id);
+    await transformParagraph(drafts[i].id, true);
   }
 
   isTransforming = false;
@@ -1169,7 +1406,7 @@ When the user asks you to modify, expand, rewrite, or change something:
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: state.settings.model || 'claude-sonnet-4-20250514',
+        model: state.settings.model || 'claude-sonnet-4-6-20260320',
         max_tokens: 8192,
         system: system,
         messages: messages
@@ -1213,6 +1450,7 @@ When the user asks you to modify, expand, rewrite, or change something:
 function applyAiDraft(text) {
   const ch = getActiveChapter();
   if (!ch) return;
+  pushUndoSnapshot();
   // Split the AI text into paragraphs and replace polished text
   const newParas = text.split('\n\n').filter(p => p.trim());
   // Resize paragraphs array to match
@@ -1369,7 +1607,18 @@ function importProject(file) {
   reader.onload = e => {
     try {
       const data = JSON.parse(e.target.result);
-      if (!data.chapters) throw new Error('Invalid file');
+      // Validate structure
+      if (!data.chapters || !Array.isArray(data.chapters)) throw new Error('Invalid file: missing chapters array');
+      if (data.chapters.length === 0) throw new Error('Invalid file: no chapters found');
+      for (const ch of data.chapters) {
+        if (!ch.id || !Array.isArray(ch.paragraphs)) throw new Error('Invalid file: malformed chapter data');
+      }
+      if (data.codex) {
+        const validCats = ['characters', 'locations', 'lore', 'objects'];
+        for (const cat of validCats) {
+          if (data.codex[cat] && !Array.isArray(data.codex[cat])) throw new Error('Invalid file: malformed codex');
+        }
+      }
       if (!confirm('Replace current project?')) return;
       state.project = data.project || state.project;
       state.chapters = data.chapters;
@@ -1495,7 +1744,7 @@ ${selectedText}`;
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: state.settings.model || 'claude-sonnet-4-20250514',
+        model: state.settings.model || 'claude-sonnet-4-6-20260320',
         max_tokens: 4096,
         system: system,
         messages: [{ role: 'user', content: userMsg }]
@@ -1514,6 +1763,7 @@ ${selectedText}`;
     if (!refined.trim()) throw new Error('Empty response from AI.');
 
     // Replace the selected text within the paragraph's polished text
+    pushUndoSnapshot();
     para.polishedText = para.polishedText.replace(selectedText, refined.trim());
     para.status = 'edited';
     markDirty('chapters');
@@ -1644,7 +1894,7 @@ IMPORTANT RULES:
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: state.settings.model || 'claude-sonnet-4-20250514',
+        model: state.settings.model || 'claude-sonnet-4-6-20260320',
         max_tokens: 8192,
         system: system,
         messages: [{ role: 'user', content: storyline }]
@@ -1782,6 +2032,58 @@ function parseManuscriptScenes(text) {
 }
 
 // ============================================================
+// CHAPTER DRAG & DROP
+// ============================================================
+function onChapterDragStart(e, chapterId) {
+  dragSrcChapterId = chapterId;
+  e.target.closest('.chapter-item')?.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', chapterId);
+}
+
+function onChapterDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+}
+
+function onChapterDrop(e, targetChapterId) {
+  e.preventDefault();
+  e.target.closest('.chapter-item')?.classList.remove('drag-over');
+  if (!dragSrcChapterId || dragSrcChapterId === targetChapterId) return;
+
+  const srcIdx = state.chapters.findIndex(c => c.id === dragSrcChapterId);
+  const tgtIdx = state.chapters.findIndex(c => c.id === targetChapterId);
+  if (srcIdx < 0 || tgtIdx < 0) return;
+
+  // Move chapter in array
+  const [moved] = state.chapters.splice(srcIdx, 1);
+  state.chapters.splice(tgtIdx, 0, moved);
+
+  // Reassign sortOrder
+  state.chapters.forEach((c, i) => { c.sortOrder = i; });
+  markDirty('chapters');
+  renderSidebar();
+  dragSrcChapterId = null;
+}
+
+function onChapterDragEnd() {
+  dragSrcChapterId = null;
+  document.querySelectorAll('.chapter-item').forEach(el => {
+    el.classList.remove('dragging', 'drag-over');
+  });
+}
+
+// ============================================================
+// KEYBOARD SHORTCUTS MODAL
+// ============================================================
+function openShortcutsModal() {
+  document.getElementById('shortcutsModal').classList.add('visible');
+}
+function closeShortcutsModal() {
+  document.getElementById('shortcutsModal').classList.remove('visible');
+}
+
+// ============================================================
 // THEME & UI
 // ============================================================
 function toggleTheme() {
@@ -1795,9 +2097,12 @@ function toggleTheme() {
 // ============================================================
 function renderAll() {
   document.documentElement.setAttribute('data-theme', state.ui.theme);
-  document.getElementById('app').classList.toggle('sidebar-collapsed', state.ui.sidebarCollapsed);
+  const app = document.getElementById('app');
+  app.classList.toggle('sidebar-collapsed', state.ui.sidebarCollapsed);
+  app.classList.toggle('sidebar-visible', !state.ui.sidebarCollapsed);
   renderSidebar();
   renderPanels();
+  updateUndoRedoButtons();
 }
 
 // ============================================================
@@ -1809,7 +2114,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('toggleSidebar').addEventListener('click', () => {
     state.ui.sidebarCollapsed = !state.ui.sidebarCollapsed;
-    document.getElementById('app').classList.toggle('sidebar-collapsed', state.ui.sidebarCollapsed);
+    const app = document.getElementById('app');
+    app.classList.toggle('sidebar-collapsed', state.ui.sidebarCollapsed);
+    app.classList.toggle('sidebar-visible', !state.ui.sidebarCollapsed);
     markDirty('ui');
   });
 
@@ -1823,8 +2130,44 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    // Escape — close modals
     if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.visible').forEach(m => m.classList.remove('visible'));
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveNow(); }
+    // Ctrl+S — save now
+    if (mod && e.key === 's') { e.preventDefault(); saveNow(); showSaveIndicator(); }
+    // Ctrl+Z — undo (only when not typing in raw textarea or input)
+    if (mod && e.key === 'z' && !e.shiftKey) {
+      const tag = document.activeElement?.tagName;
+      const isRaw = document.activeElement?.classList?.contains('para-raw');
+      if (!isRaw && tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); undo(); }
+    }
+    // Ctrl+Shift+Z — redo
+    if (mod && e.key === 'z' && e.shiftKey) {
+      const tag = document.activeElement?.tagName;
+      const isRaw = document.activeElement?.classList?.contains('para-raw');
+      if (!isRaw && tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); redo(); }
+    }
+    // Ctrl+T — transform all
+    if (mod && e.key === 't') { e.preventDefault(); transformAll(); }
+    // Ctrl+E — export
+    if (mod && e.key === 'e') { e.preventDefault(); exportStory(); }
+    // Ctrl+B — toggle sidebar
+    if (mod && e.key === 'b') {
+      e.preventDefault();
+      state.ui.sidebarCollapsed = !state.ui.sidebarCollapsed;
+      const app = document.getElementById('app');
+      app.classList.toggle('sidebar-collapsed', state.ui.sidebarCollapsed);
+      app.classList.toggle('sidebar-visible', !state.ui.sidebarCollapsed);
+      markDirty('ui');
+    }
+    // Ctrl+K — toggle story bible
+    if (mod && e.key === 'k') { e.preventDefault(); toggleCodex(); }
+    // Ctrl+, — settings
+    if (mod && e.key === ',') { e.preventDefault(); openSettings(); }
+    // ? — shortcuts help (when not typing)
+    if (e.key === '?' && !mod && !['INPUT','TEXTAREA'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
+      openShortcutsModal();
+    }
   });
 
   window.addEventListener('beforeunload', saveNow);
